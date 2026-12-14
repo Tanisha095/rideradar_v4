@@ -16,12 +16,17 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { TrackerMap } from "@/components/TrackerMap";
 import {
-  distanceKm,
   findRouteByParam,
   getRouteProgressAlongStops,
   getRouteStops,
   getScheduleStatus,
 } from "@/data/suratBrts";
+import {
+  fetchBusRoadRoute,
+  fetchPedestrianRoute,
+  splitRouteAtBusAndStop,
+  type RoutedPath,
+} from "@/lib/routing";
 import { useRiderPrefs } from "@/hooks/useRiderPrefs";
 import { useSupabaseTracker } from "@/hooks/useSupabaseTracker";
 
@@ -85,6 +90,8 @@ export function BrtsSingleDemoPage() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "granted" | "denied">("idle");
+  const [walkingRoute, setWalkingRoute] = useState<RoutedPath | null>(null);
+  const [busRoadRoute, setBusRoadRoute] = useState<RoutedPath | null>(null);
 
   const requestUserGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -166,17 +173,39 @@ export function BrtsSingleDemoPage() {
     return Math.max(1, Math.round(travelMin + dwellMin));
   }, [freshness, busLocation, progress]);
 
-  const straightLineMeters =
-    userCoords && busLocation
-      ? Math.round(
-          distanceKm(
-            userCoords.lat,
-            userCoords.lng,
-            busLocation.latitude,
-            busLocation.longitude
-          ) * 1000
-        )
-      : null;
+  // Fetch OSRM road-aligned bus route geometry
+  useEffect(() => {
+    let active = true;
+    void fetchBusRoadRoute(orderedStops).then((res) => {
+      if (active) setBusRoadRoute(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [orderedStops]);
+
+  // Fetch OSRM pedestrian walking route from user GPS to selected boarding stop
+  useEffect(() => {
+    if (!userCoords) {
+      setWalkingRoute(null);
+      return;
+    }
+    let active = true;
+    void fetchPedestrianRoute(userCoords, selectedStop).then((res) => {
+      if (active) setWalkingRoute(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userCoords?.lat, userCoords?.lng, selectedStop.id]);
+
+  const roadSplit = useMemo(() => {
+    if (!busRoadRoute || !busLocation) return null;
+    return splitRouteAtBusAndStop(busRoadRoute.coordinates, {
+      lat: busLocation.latitude,
+      lng: busLocation.longitude,
+    }, selectedStop);
+  }, [busRoadRoute, busLocation, selectedStop]);
 
   const formatDist = (meters: number) =>
     meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters} m`;
@@ -262,19 +291,23 @@ export function BrtsSingleDemoPage() {
             </span>
             <span className="text-slate-300">•</span>
             <span className="font-extrabold text-[#1677E8]">Bus 1 (BRT {demoRoute.routeNo})</span>
-            {straightLineMeters !== null && (
+            {walkingRoute && (
               <>
                 <span className="text-slate-300">•</span>
                 <span className="font-extrabold text-[#07182D]">
-                  Straight-line: {formatDist(straightLineMeters)}
+                  Walk to stop: {formatDist(walkingRoute.distanceMeters)} (~
+                  {Math.max(1, Math.round(walkingRoute.durationSeconds / 60))} min)
                 </span>
               </>
             )}
-            {progress && (
+            {(roadSplit || progress) && (
               <>
                 <span className="text-slate-300">•</span>
                 <span className="font-bold text-slate-700">
-                  Along route to stop: {progress.remainingKm.toFixed(2)} km
+                  Bus along route:{" "}
+                  {roadSplit
+                    ? formatDist(roadSplit.remainingToStopMeters)
+                    : `${progress!.remainingKm.toFixed(2)} km`}
                 </span>
               </>
             )}
@@ -306,6 +339,9 @@ export function BrtsSingleDemoPage() {
             userAccuracy={userAccuracy}
             showOfflineMarker={Boolean(busLocation)}
             intelligentCamera
+            walkingRouteGeometry={walkingRoute?.coordinates ?? null}
+            completedRouteGeometry={roadSplit?.completed ?? null}
+            remainingRouteGeometry={roadSplit?.remaining ?? busRoadRoute?.coordinates ?? null}
             lastSeenRelative={busLocation ? `Last seen ${lastUpdate.relative}` : "Location unavailable"}
             lastSeenExact={busLocation ? lastUpdate.exact : undefined}
             locationUnavailableMessage={

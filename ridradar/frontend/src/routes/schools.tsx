@@ -12,7 +12,13 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { TrackerMap } from "@/components/TrackerMap";
-import { distanceKm, getRouteProgressAlongStops } from "@/data/suratBrts";
+import { getRouteProgressAlongStops } from "@/data/suratBrts";
+import {
+  fetchBusRoadRoute,
+  fetchPedestrianRoute,
+  splitRouteAtBusAndStop,
+  type RoutedPath,
+} from "@/lib/routing";
 import { useRiderPrefs } from "@/hooks/useRiderPrefs";
 import { useSupabaseTracker } from "@/hooks/useSupabaseTracker";
 
@@ -77,6 +83,8 @@ function SchoolDemoPage() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "granted" | "denied">("idle");
+  const [walkingRoute, setWalkingRoute] = useState<RoutedPath | null>(null);
+  const [busRoadRoute, setBusRoadRoute] = useState<RoutedPath | null>(null);
 
   const requestParentGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -150,14 +158,40 @@ function SchoolDemoPage() {
       ? Math.max(1, Math.round((progress.remainingKm / 20) * 60))
       : null;
 
+  useEffect(() => {
+    let active = true;
+    void fetchBusRoadRoute(DEMO_SCHOOL.stops).then((res) => {
+      if (active) setBusRoadRoute(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userCoords) {
+      setWalkingRoute(null);
+      return;
+    }
+    let active = true;
+    void fetchPedestrianRoute(userCoords, selectedStop).then((res) => {
+      if (active) setWalkingRoute(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userCoords?.lat, userCoords?.lng, selectedStop.id]);
+
+  const roadSplit = useMemo(() => {
+    if (!busRoadRoute || !busLocation) return null;
+    return splitRouteAtBusAndStop(
+      busRoadRoute.coordinates,
+      { lat: busLocation.latitude, lng: busLocation.longitude },
+      selectedStop
+    );
+  }, [busRoadRoute, busLocation, selectedStop]);
+
   const nextStop = progress ? DEMO_SCHOOL.stops[progress.nextIndex] : DEMO_SCHOOL.stops[1];
-  const straightLineMeters =
-    userCoords && busLocation
-      ? Math.round(
-          distanceKm(userCoords.lat, userCoords.lng, busLocation.latitude, busLocation.longitude) *
-            1000
-        )
-      : null;
 
   return (
     <AppShell
@@ -208,14 +242,15 @@ function SchoolDemoPage() {
             </span>
             <span className="text-slate-300">•</span>
             <span className="font-extrabold text-[#1677E8]">Bus 1 ({DEMO_SCHOOL.busNumber})</span>
-            {straightLineMeters !== null && (
+            {walkingRoute && (
               <>
                 <span className="text-slate-300">•</span>
                 <span className="font-extrabold text-[#07182D]">
-                  Straight-line:{" "}
-                  {straightLineMeters >= 1000
-                    ? `${(straightLineMeters / 1000).toFixed(2)} km`
-                    : `${straightLineMeters} m`}
+                  Walk to stop:{" "}
+                  {walkingRoute.distanceMeters >= 1000
+                    ? `${(walkingRoute.distanceMeters / 1000).toFixed(2)} km`
+                    : `${walkingRoute.distanceMeters} m`}{" "}
+                  (~{Math.max(1, Math.round(walkingRoute.durationSeconds / 60))} min)
                 </span>
               </>
             )}
@@ -246,6 +281,9 @@ function SchoolDemoPage() {
             userAccuracy={userAccuracy}
             showOfflineMarker={Boolean(busLocation)}
             intelligentCamera
+            walkingRouteGeometry={walkingRoute?.coordinates ?? null}
+            completedRouteGeometry={roadSplit?.completed ?? null}
+            remainingRouteGeometry={roadSplit?.remaining ?? busRoadRoute?.coordinates ?? null}
             lastSeenRelative={busLocation ? `Last update ${lastUpdate.relative}` : "Location unavailable"}
             lastSeenExact={busLocation ? `Updated ${lastUpdate.exact}` : undefined}
             locationUnavailableMessage={

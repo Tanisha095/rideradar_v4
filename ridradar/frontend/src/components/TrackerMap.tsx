@@ -196,6 +196,9 @@ export function TrackerMap({
   showDefaultBrtsStops = true,
   showOfflineMarker = false,
   intelligentCamera = false,
+  walkingRouteGeometry = null,
+  completedRouteGeometry = null,
+  remainingRouteGeometry = null,
   lastSeenRelative,
   lastSeenExact,
   locationUnavailableMessage,
@@ -210,6 +213,9 @@ export function TrackerMap({
   showDefaultBrtsStops?: boolean;
   showOfflineMarker?: boolean;
   intelligentCamera?: boolean;
+  walkingRouteGeometry?: [number, number][] | null;
+  completedRouteGeometry?: [number, number][] | null;
+  remainingRouteGeometry?: [number, number][] | null;
   lastSeenRelative?: string;
   lastSeenExact?: string;
   locationUnavailableMessage?: string;
@@ -388,17 +394,49 @@ export function TrackerMap({
       if (!highlightedRoute || highlightedRoute.stops.length === 0) return;
 
       const isCity = highlightedRoute.serviceType === "City";
-      const routeColor = highlightedRoute.color ?? (isCity ? "#1d4ed8" : "#0f766e");
+      const routeColor = highlightedRoute.color ?? (isCity ? "#1d4ed8" : "#1677e8");
       const latlngs = highlightedRoute.stops.map(
         (s) => [s.lat, s.lng] as [number, number]
       );
 
-      if (latlngs.length >= 2) {
+      if (completedRouteGeometry && completedRouteGeometry.length >= 2) {
+        leaflet
+          .polyline(completedRouteGeometry, {
+            color: "#94a3b8",
+            weight: 4,
+            opacity: 0.75,
+            lineCap: "round",
+            lineJoin: "round",
+          })
+          .addTo(layer);
+      }
+
+      if (remainingRouteGeometry && remainingRouteGeometry.length >= 2) {
+        leaflet
+          .polyline(remainingRouteGeometry, {
+            color: "#ffffff",
+            weight: 8,
+            opacity: 0.9,
+            lineCap: "round",
+            lineJoin: "round",
+          })
+          .addTo(layer);
+        leaflet
+          .polyline(remainingRouteGeometry, {
+            color: routeColor,
+            weight: 5,
+            opacity: 0.95,
+            lineCap: "round",
+            lineJoin: "round",
+          })
+          .bindTooltip(highlightedRoute.label, { sticky: true })
+          .addTo(layer);
+      } else if (!completedRouteGeometry && latlngs.length >= 2) {
         leaflet
           .polyline(latlngs, {
             color: "#ffffff",
-            weight: 9,
-            opacity: 0.92,
+            weight: 8,
+            opacity: 0.9,
             lineCap: "round",
             lineJoin: "round",
           })
@@ -434,16 +472,17 @@ export function TrackerMap({
             .bindTooltip(`${stopNum}. ${stop.name}`, { direction: "top", offset: [0, -10] })
             .addTo(layer);
         } else {
+          const isFocus = focusStop && stop.id && focusStop.id === stop.id;
           leaflet
             .circleMarker([stop.lat, stop.lng], {
-              radius: isFirst || isLast ? 8 : 5.5,
+              radius: isFocus ? 9 : isFirst || isLast ? 7 : 5,
               color: "#ffffff",
-              weight: 2.5,
-              fillColor: isFirst ? "#059669" : isLast ? "#dc2626" : routeColor,
+              weight: isFocus ? 3 : 2,
+              fillColor: isFocus ? "#16a34a" : isFirst ? "#059669" : isLast ? "#dc2626" : routeColor,
               fillOpacity: 1,
             })
             .bindTooltip(
-              `${stopNum}. ${stop.name}${isFirst ? " (Start)" : isLast ? " (End)" : ""}`,
+              `${stopNum}. ${stop.name}${isFocus ? " (Selected Boarding Stop)" : isFirst ? " (Start)" : isLast ? " (End)" : ""}`,
               { direction: "top", offset: [0, -8] }
             )
             .addTo(layer);
@@ -458,7 +497,14 @@ export function TrackerMap({
         });
       }
     });
-  }, [highlightedRoute, mapReady, hasActiveLivePin]);
+  }, [
+    highlightedRoute,
+    completedRouteGeometry,
+    remainingRouteGeometry,
+    focusStop?.id,
+    mapReady,
+    hasActiveLivePin,
+  ]);
 
   // Fly straight to focused stop when user selects or taps a stop junction (#68)
   useEffect(() => {
@@ -513,87 +559,22 @@ export function TrackerMap({
           .addTo(layer);
       }
 
-      if (nearestStop) {
-        const stopLatLng: [number, number] = [nearestStop.lat, nearestStop.lng];
-        const meters = Math.round(
-          haversineMeters(
-            userLocation.lat,
-            userLocation.lng,
-            nearestStop.lat,
-            nearestStop.lng
-          )
-        );
-        const walkMins = Math.max(1, Math.round(meters / 75));
-        const dir = compassDirection(
-          userLocation.lat,
-          userLocation.lng,
-          nearestStop.lat,
-          nearestStop.lng
-        );
-
+      // Only draw road-network walking path when verified pedestrian geometry is available (never straight-line across buildings)
+      if (walkingRouteGeometry && walkingRouteGeometry.length >= 2) {
         leaflet
-          .polyline([userLatLng, stopLatLng], {
+          .polyline(walkingRouteGeometry, {
             color: "#2563eb",
             weight: 4,
             opacity: 0.9,
-            dashArray: "7 7",
-          })
-          .bindTooltip(
-            `Walk ${dir} • ${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`} (~${walkMins} min)`,
-            { permanent: true, direction: "center" }
-          )
-          .addTo(layer);
-
-        leaflet
-          .circleMarker(stopLatLng, {
-            radius: 10,
-            color: "#ffffff",
-            weight: 3,
-            fillColor: "#2563eb",
-            fillOpacity: 1,
-          })
-          .bindPopup(
-            `<div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:12px;">
-              <strong>Nearest Station:</strong><br/>${nearestStop.name}<br/>
-              <span style="color:#2563eb;font-weight:700;">Head ${dir} • ${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`} (~${walkMins} min walk)</span>
-            </div>`
-          )
-          .addTo(layer);
-
-        map.fitBounds(leaflet.latLngBounds([userLatLng, stopLatLng]), {
-          padding: [56, 56],
-          maxZoom: 16,
-          animate: true,
-        });
-      }
-
-      // Connect a dotted line between user GPS and bus location
-      if (location && shouldShowBusMarker) {
-        const busLatLng: [number, number] = [location.latitude, location.longitude];
-        const busMeters = Math.round(
-          haversineMeters(
-            userLocation.lat,
-            userLocation.lng,
-            location.latitude,
-            location.longitude
-          )
-        );
-        const distLabel =
-          busMeters >= 1000 ? `${(busMeters / 1000).toFixed(1)} km` : `${busMeters} m`;
-
-        leaflet
-          .polyline([userLatLng, busLatLng], {
-            color: "#1677e8",
-            weight: 3.5,
-            opacity: 0.85,
             dashArray: "6 8",
             lineCap: "round",
+            lineJoin: "round",
           })
-          .bindTooltip(`${distLabel} to bus`, { permanent: true, direction: "center" })
+          .bindTooltip("Walking route along streets", { sticky: true })
           .addTo(layer);
       }
     });
-  }, [userLocation, nearestStop, location, shouldShowBusMarker, mapReady]);
+  }, [userLocation, userAccuracy, walkingRouteGeometry, mapReady]);
 
   // Switch basemap tiles smoothly
   useEffect(() => {
