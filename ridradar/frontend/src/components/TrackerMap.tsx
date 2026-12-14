@@ -14,6 +14,21 @@ export const CAMERA_ZOOM_TIERS = {
 
 export const SURAT_CENTER: [number, number] = [21.1702, 72.8311];
 
+const CARTO_API_KEY = (import.meta.env.VITE_CARTO_API_KEY as string | undefined)?.trim();
+
+function getVoyagerTileConfig(): { url: string; attribution: string } {
+  if (CARTO_API_KEY) {
+    return {
+      url: `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY)}`,
+      attribution: "© OpenStreetMap contributors, © CARTO",
+    };
+  }
+  return {
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: "© OpenStreetMap contributors",
+  };
+}
+
 type MapStyleId = "clean" | "satellite" | "night" | "street" | "topo";
 
 const MAP_STYLES: Record<
@@ -589,23 +604,32 @@ export function TrackerMap({
       }
       const style = MAP_STYLES[mapStyle];
       const usePositron = mapStyle === "clean" && cleanMapPreset === "positron";
-      tileLayerRef.current = leaflet
-        .tileLayer(
-          usePositron
-            ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-            : style.url,
-          {
-            attribution: usePositron
-              ? "© OpenStreetMap contributors © CARTO"
-              : style.attribution,
-            maxZoom: 19,
-            maxNativeZoom: usePositron ? 19 : style.maxNativeZoom,
-            keepBuffer: 4,
-            updateWhenIdle: false,
-            className: usePositron ? "" : (style.tileClass ?? ""),
-          }
-        )
+      const voyager = mapStyle === "clean" && !usePositron ? getVoyagerTileConfig() : null;
+      const tileUrl = usePositron
+        ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+        : voyager
+          ? voyager.url
+          : style.url;
+      const tileAttr = usePositron
+        ? "© OpenStreetMap contributors, © CARTO"
+        : voyager
+          ? voyager.attribution
+          : style.attribution;
+
+      const layer = leaflet
+        .tileLayer(tileUrl, {
+          attribution: tileAttr,
+          maxZoom: 19,
+          maxNativeZoom: usePositron || voyager ? 19 : style.maxNativeZoom,
+          keepBuffer: 4,
+          updateWhenIdle: false,
+          className: usePositron || voyager ? "" : (style.tileClass ?? ""),
+        })
         .addTo(map);
+      layer.on("tileerror", () => {
+        console.warn("[TrackOurBus] Map tile failed to load for style:", mapStyle);
+      });
+      tileLayerRef.current = layer;
       tileLayerRef.current.bringToBack();
     });
   }, [mapStyle, cleanMapPreset, mapReady]);
