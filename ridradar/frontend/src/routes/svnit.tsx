@@ -212,6 +212,7 @@ function SvnitSegmentPage() {
           status={isOnline ? "LIVE" : "OFFLINE"}
           userLocation={userCoords}
           showOfflineMarker
+          cleanMapPreset="positron"
           lastSeenRelative={lastSeen.relative}
           lastSeenExact={lastSeen.exact}
           locationUnavailableMessage={unavailableMessage}

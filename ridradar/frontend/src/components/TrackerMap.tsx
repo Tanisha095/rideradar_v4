@@ -196,6 +196,7 @@ export function TrackerMap({
   showDefaultBrtsStops = true,
   showOfflineMarker = false,
   intelligentCamera = false,
+  cleanMapPreset = "osm",
   walkingRouteGeometry = null,
   completedRouteGeometry = null,
   remainingRouteGeometry = null,
@@ -213,6 +214,7 @@ export function TrackerMap({
   showDefaultBrtsStops?: boolean;
   showOfflineMarker?: boolean;
   intelligentCamera?: boolean;
+  cleanMapPreset?: "osm" | "positron";
   walkingRouteGeometry?: [number, number][] | null;
   completedRouteGeometry?: [number, number][] | null;
   remainingRouteGeometry?: [number, number][] | null;
@@ -586,19 +588,27 @@ export function TrackerMap({
         map.removeLayer(tileLayerRef.current);
       }
       const style = MAP_STYLES[mapStyle];
+      const usePositron = mapStyle === "clean" && cleanMapPreset === "positron";
       tileLayerRef.current = leaflet
-        .tileLayer(style.url, {
-          attribution: style.attribution,
-          maxZoom: 19,
-          maxNativeZoom: style.maxNativeZoom,
-          keepBuffer: 4,
-          updateWhenIdle: false,
-          className: style.tileClass ?? "",
-        })
+        .tileLayer(
+          usePositron
+            ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+            : style.url,
+          {
+            attribution: usePositron
+              ? "© OpenStreetMap contributors © CARTO"
+              : style.attribution,
+            maxZoom: 19,
+            maxNativeZoom: usePositron ? 19 : style.maxNativeZoom,
+            keepBuffer: 4,
+            updateWhenIdle: false,
+            className: usePositron ? "" : (style.tileClass ?? ""),
+          }
+        )
         .addTo(map);
       tileLayerRef.current.bringToBack();
     });
-  }, [mapStyle, mapReady]);
+  }, [mapStyle, cleanMapPreset, mapReady]);
 
   // Render live bus marker OR faded greyed-out last known position when offline
   useEffect(() => {
