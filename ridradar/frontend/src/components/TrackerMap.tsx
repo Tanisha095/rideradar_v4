@@ -603,10 +603,10 @@ export function TrackerMap({
         map.removeLayer(tileLayerRef.current);
       }
       const style = MAP_STYLES[mapStyle];
-      const usePositron = mapStyle === "clean" && cleanMapPreset === "positron";
-      const voyager = mapStyle === "clean" && !usePositron ? getVoyagerTileConfig() : null;
+      const usePositron = mapStyle === "clean" && cleanMapPreset === "positron" && Boolean(CARTO_API_KEY);
+      const voyager = mapStyle === "clean" && cleanMapPreset !== "positron" ? getVoyagerTileConfig() : null;
       const tileUrl = usePositron
-        ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+        ? `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY!)}`
         : voyager
           ? voyager.url
           : style.url;
@@ -623,7 +623,7 @@ export function TrackerMap({
           maxNativeZoom: usePositron || voyager ? 19 : style.maxNativeZoom,
           keepBuffer: 4,
           updateWhenIdle: false,
-          className: usePositron || voyager ? "" : (style.tileClass ?? ""),
+          className: usePositron || (voyager && Boolean(CARTO_API_KEY)) ? "" : (style.tileClass ?? ""),
         })
         .addTo(map);
       layer.on("tileerror", () => {
