@@ -174,7 +174,7 @@ function SvnitSegmentPage() {
                       isOnline ? "bg-emerald-600" : "bg-slate-500"
                     }`}
                   />
-                  {isOnline ? "Live" : busLocation ? lastSeen.relative : "Location unavailable"}
+                  {isOnline ? "Live" : busLocation ? "Bus Not Running" : "Location unavailable"}
                 </span>
               </div>
               <h1 className="mt-0.5 mb-0 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
@@ -260,13 +260,15 @@ function SvnitSegmentPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600">
                   <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
-                  Offline • Last Known Position
+                  Bus Not Running Right Now
                 </span>
                 <span className="text-[11px] font-bold text-slate-500">BUS NO. 1</span>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="m-0 text-lg font-extrabold text-slate-900">{lastSeen.relative}</p>
+                <p className="m-0 text-lg font-extrabold text-slate-900">
+                  Bus is parked • {lastSeen.relative}
+                </p>
                 <p className="mt-0.5 mb-0 text-xs font-semibold text-slate-600">
                   {lastSeen.exact}
                 </p>
