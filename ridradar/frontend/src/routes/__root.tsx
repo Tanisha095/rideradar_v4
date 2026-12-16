@@ -8,9 +8,10 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import BusIntro from "../components/BusIntro";
 
 function NotFoundComponent() {
   return (
@@ -123,10 +124,19 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  const [showBusIntro, setShowBusIntro] = useState(true);
+
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      if (sessionStorage.getItem("ridradar-intro-completed") === "true") {
+        setShowBusIntro(false);
+      }
+    }
+
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
         // SW registration optional in unsupported browsers
@@ -134,9 +144,16 @@ function RootComponent() {
     }
   }, []);
 
+  const handleIntroComplete = () => {
+    sessionStorage.setItem("ridradar-intro-completed", "true");
+    setShowBusIntro(false);
+  };
+
   return (
     <QueryClientProvider client={queryClient}>
+      {showBusIntro && <BusIntro onComplete={handleIntroComplete} />}
       <Outlet />
     </QueryClientProvider>
   );
 }
+
