@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { Compass, Layers, LocateFixed, Navigation2, Radio } from "lucide-react";
 import { SURAT_STOPS } from "@/data/suratBrts";
+import { fetchBusRoadRoute } from "@/lib/routing";
 import type { TrackerLocation, TrackerStatus } from "@/types/telemetry";
 import "leaflet/dist/leaflet.css";
 
@@ -263,16 +264,53 @@ export function TrackerMap({
   const [mapStyle, setMapStyle] = useState<MapStyleId>("clean");
   const [showExtraLayers, setShowExtraLayers] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
+  const [userInteracted, setUserInteracted] = useState(false);
   const [exploreMode, setExploreMode] = useState(false);
+  const [watchedUser, setWatchedUser] = useState<{
+    lat: number;
+    lng: number;
+    heading?: number | null;
+    accuracy?: number | null;
+  } | null>(null);
+  const [connectingRoute, setConnectingRoute] = useState<{
+    coordinates: [number, number][];
+    distanceMeters: number;
+    durationSeconds: number;
+  } | null>(null);
+  const connectingLayerRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const programmaticMoveRef = useRef(false);
+
+  const effectiveUser = userLocation ?? (watchedUser ? { lat: watchedUser.lat, lng: watchedUser.lng } : null);
+  const effectiveAccuracy = userAccuracy ?? watchedUser?.accuracy ?? null;
 
   // Show marker when LIVE, or at last known position (greyed out) when showOfflineMarker is enabled
   const hasActiveLivePin = Boolean(location) && status === "LIVE";
   const shouldShowBusMarker = Boolean(location) && (status === "LIVE" || showOfflineMarker);
   const isOfflineMarker = Boolean(location) && status !== "LIVE" && showOfflineMarker;
 
+  // Watch user's live geolocation for Rapido-style dual framing & connecting route
   useEffect(() => {
-    autoFollowRef.current = autoFollow;
-  }, [autoFollow]);
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setWatchedUser({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          heading: pos.coords.heading,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      () => {
+        // Permission denied or unavailable; fall back to prop userLocation if any
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  useEffect(() => {
+    autoFollowRef.current = autoFollow && !userInteracted;
+  }, [autoFollow, userInteracted]);
 
   useEffect(() => {
     try {
@@ -324,6 +362,12 @@ export function TrackerMap({
       map.on("dragstart", () => {
         autoFollowRef.current = false;
         setAutoFollow(false);
+        setUserInteracted(true);
+      });
+      map.on("zoomstart", () => {
+        if (!programmaticMoveRef.current) {
+          setUserInteracted(true);
+        }
       });
 
       const style = MAP_STYLES[mapStyle];
@@ -368,6 +412,7 @@ export function TrackerMap({
 
       routeLayerRef.current = leaflet.layerGroup().addTo(map);
       userLayerRef.current = leaflet.layerGroup().addTo(map);
+      connectingLayerRef.current = leaflet.layerGroup().addTo(map);
 
       trailLineRef.current = leaflet
         .polyline([], {
@@ -395,6 +440,7 @@ export function TrackerMap({
       trailLineRef.current = null;
       routeLayerRef.current = null;
       userLayerRef.current = null;
+      connectingLayerRef.current = null;
       tileLayerRef.current = null;
     };
   }, []);
@@ -542,15 +588,23 @@ export function TrackerMap({
       if (!map || !layer) return;
 
       layer.clearLayers();
-      if (!userLocation) return;
+      if (!effectiveUser) return;
 
-      const userLatLng: [number, number] = [userLocation.lat, userLocation.lng];
+      const userLatLng: [number, number] = [effectiveUser.lat, effectiveUser.lng];
+      const hasHeading =
+        typeof watchedUser?.heading === "number" && Number.isFinite(watchedUser.heading);
+      const coneHtml = hasHeading
+        ? `<div style="position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%) rotate(${watchedUser!.heading!.toFixed(1)}deg);pointer-events:none;">
+            <div style="width:0;height:0;margin:0 auto;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:20px solid rgba(37,99,235,0.28);"></div>
+          </div>`
+        : "";
 
       const userIcon = leaflet.divIcon({
         className: "user-location-pin",
         html: `
           <div style="position:relative;width:24px;height:24px;display:grid;place-items:center;">
-            <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(37,99,235,0.22);border:1.5px solid rgba(37,99,235,0.5);"></span>
+            ${coneHtml}
+            <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(37,99,235,0.22);border:1.5px solid rgba(37,99,235,0.5);animation:pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;"></span>
             <span style="width:14px;height:14px;border-radius:9999px;background:#2563eb;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.35);"></span>
           </div>
         `,
@@ -563,10 +617,10 @@ export function TrackerMap({
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] })
         .addTo(layer);
 
-      if (typeof userAccuracy === "number" && Number.isFinite(userAccuracy) && userAccuracy > 0) {
+      if (typeof effectiveAccuracy === "number" && Number.isFinite(effectiveAccuracy) && effectiveAccuracy > 0) {
         leaflet
           .circle(userLatLng, {
-            radius: Math.min(250, Math.max(20, userAccuracy)),
+            radius: Math.min(250, Math.max(20, effectiveAccuracy)),
             color: "#2563eb",
             weight: 1,
             opacity: 0.35,
@@ -591,7 +645,45 @@ export function TrackerMap({
           .addTo(layer);
       }
     });
-  }, [userLocation, userAccuracy, walkingRouteGeometry, mapReady]);
+  }, [effectiveUser, effectiveAccuracy, watchedUser?.heading, walkingRouteGeometry, mapReady]);
+
+  // Fetch & draw live OSRM road route connecting bus -> user
+  useEffect(() => {
+    if (!mapReady || !effectiveUser || !location || !shouldShowBusMarker) {
+      setConnectingRoute(null);
+      connectingLayerRef.current?.clearLayers();
+      return;
+    }
+
+    let cancelled = false;
+    void fetchBusRoadRoute([
+      { lat: location.latitude, lng: location.longitude },
+      { lat: effectiveUser.lat, lng: effectiveUser.lng },
+    ]).then((route) => {
+      if (cancelled) return;
+      setConnectingRoute(route);
+      const layer = connectingLayerRef.current;
+      if (!layer) return;
+      layer.clearLayers();
+      if (!route || route.coordinates.length < 2) return;
+      void import("leaflet").then(({ default: leaflet }) => {
+        if (cancelled || !connectingLayerRef.current) return;
+        leaflet
+          .polyline(route.coordinates, {
+            color: "#2563EB",
+            weight: 6,
+            opacity: 0.88,
+            lineCap: "round",
+            lineJoin: "round",
+          })
+          .addTo(connectingLayerRef.current);
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mapReady, effectiveUser?.lat, effectiveUser?.lng, location?.latitude, location?.longitude, shouldShowBusMarker]);
 
   // Switch basemap tiles smoothly
   useEffect(() => {
@@ -603,27 +695,24 @@ export function TrackerMap({
         map.removeLayer(tileLayerRef.current);
       }
       const style = MAP_STYLES[mapStyle];
-      const usePositron = mapStyle === "clean" && cleanMapPreset === "positron" && Boolean(CARTO_API_KEY);
-      const voyager = mapStyle === "clean" && cleanMapPreset !== "positron" ? getVoyagerTileConfig() : null;
+      const usePositron = mapStyle === "clean";
       const tileUrl = usePositron
-        ? `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY!)}`
-        : voyager
-          ? voyager.url
-          : style.url;
+        ? CARTO_API_KEY
+          ? `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY)}`
+          : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+        : style.url;
       const tileAttr = usePositron
         ? "© OpenStreetMap contributors, © CARTO"
-        : voyager
-          ? voyager.attribution
-          : style.attribution;
+        : style.attribution;
 
       const layer = leaflet
         .tileLayer(tileUrl, {
           attribution: tileAttr,
           maxZoom: 19,
-          maxNativeZoom: usePositron || voyager ? 19 : style.maxNativeZoom,
+          maxNativeZoom: usePositron ? 19 : style.maxNativeZoom,
           keepBuffer: 4,
           updateWhenIdle: false,
-          className: usePositron || (voyager && Boolean(CARTO_API_KEY)) ? "" : (style.tileClass ?? ""),
+          className: usePositron ? "" : (style.tileClass ?? ""),
         })
         .addTo(map);
       layer.on("tileerror", () => {
@@ -765,8 +854,7 @@ export function TrackerMap({
       const sinceLast = now - lastPingMsRef.current;
       lastPingMsRef.current = now;
 
-      const durationMs =
-        dist > 0.02 ? 900 : Math.min(4500, Math.max(1200, sinceLast * 0.9));
+      const durationMs = 1500;
 
       if (animFrameRef.current !== null) {
         window.cancelAnimationFrame(animFrameRef.current);
@@ -888,29 +976,22 @@ export function TrackerMap({
 
     void import("leaflet").then(({ default: leaflet }) => {
       const map = mapRef.current;
-      if (!map || !autoFollowRef.current) return;
-
-      const maxZoom = intelligentCamera
-        ? distMeters > CAMERA_ZOOM_TIERS.farMeters
-          ? 12
-          : distMeters > CAMERA_ZOOM_TIERS.mediumMeters
-            ? 14
-            : distMeters > CAMERA_ZOOM_TIERS.closeMeters
-              ? 15.5
-              : 16.5
-        : 16;
+      if (!map || !autoFollowRef.current || userInteracted || exploreMode) return;
 
       // Always frame BOTH passenger/stop AND bus together with fitBounds
       const bounds = leaflet.latLngBounds([
         [location.latitude, location.longitude],
         [targetPoint.lat, targetPoint.lng],
       ]);
+      programmaticMoveRef.current = true;
       map.fitBounds(bounds, {
-        paddingTopLeft: [56, 76],
-        paddingBottomRight: [56, 96],
-        maxZoom,
+        padding: [80, 80],
+        maxZoom: 17,
         animate: true,
       });
+      window.setTimeout(() => {
+        programmaticMoveRef.current = false;
+      }, 700);
     });
   }, [
     mapReady,
@@ -918,10 +999,11 @@ export function TrackerMap({
     intelligentCamera,
     status,
     exploreMode,
+    userInteracted,
     location?.latitude,
     location?.longitude,
-    userLocation?.lat,
-    userLocation?.lng,
+    effectiveUser?.lat,
+    effectiveUser?.lng,
     focusStop?.lat,
     focusStop?.lng,
     autoFollow,
@@ -1149,23 +1231,52 @@ export function TrackerMap({
           <button
             type="button"
             onClick={() => {
-              const target: [number, number] =
-                currentPosRef.current ??
-                (location ? [location.latitude, location.longitude] : SURAT_CENTER);
+              setUserInteracted(false);
               setAutoFollow(true);
               autoFollowRef.current = true;
-              mapRef.current?.flyTo(target, 16, {
-                duration: 0.75,
-                easeLinearity: 0.25,
-              });
+              if (effectiveUser && location) {
+                void import("leaflet").then(({ default: leaflet }) => {
+                  const map = mapRef.current;
+                  if (!map) return;
+                  programmaticMoveRef.current = true;
+                  map.fitBounds(
+                    leaflet.latLngBounds([
+                      [effectiveUser.lat, effectiveUser.lng],
+                      [location.latitude, location.longitude],
+                    ]),
+                    { padding: [80, 80], maxZoom: 17, animate: true }
+                  );
+                  window.setTimeout(() => {
+                    programmaticMoveRef.current = false;
+                  }, 700);
+                });
+              } else {
+                const target: [number, number] =
+                  currentPosRef.current ??
+                  (location ? [location.latitude, location.longitude] : SURAT_CENTER);
+                mapRef.current?.flyTo(target, 16, {
+                  duration: 0.75,
+                  easeLinearity: 0.25,
+                });
+              }
             }}
             className="pointer-events-auto inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-white/70 bg-white/96 px-4 text-xs font-extrabold text-slate-900 shadow-lg backdrop-blur-md transition hover:border-[#0f766e] hover:text-[#0f766e] active:scale-95"
           >
             <LocateFixed className="h-4 w-4 text-[#0f766e]" />
-            {isOfflineMarker ? "Center last position" : "Recenter bus"}
+            {isOfflineMarker ? "Center last position" : "Center"}
           </button>
         )}
       </div>
+
+      {/* Floating Distance & ETA Pill */}
+      {connectingRoute && (
+        <div className="pointer-events-none absolute left-1/2 bottom-4 z-[500] -translate-x-1/2 rounded-full border border-blue-200 bg-white/95 px-4 py-2 text-xs font-extrabold text-slate-900 shadow-lg backdrop-blur-md">
+          {connectingRoute.distanceMeters < 1000
+            ? `${Math.round(connectingRoute.distanceMeters)} m away`
+            : `${(connectingRoute.distanceMeters / 1000).toFixed(1)} km away`}{" "}
+          • {Math.max(1, Math.round(connectingRoute.durationSeconds / 60))} mins
+        </div>
+      )}
 
       {/* Bottom Left Label */}
       <div className="pointer-events-none absolute left-14 bottom-4 z-[500] hidden sm:flex items-center gap-2 rounded-xl border border-white/60 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-md backdrop-blur-md">
