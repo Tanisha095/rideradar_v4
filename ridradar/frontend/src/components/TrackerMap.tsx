@@ -240,7 +240,7 @@ export function TrackerMap({
 }) {
   const mapNode = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
-  const tileLayerRef = useRef<import("leaflet").TileLayer | null>(null);
+  const tileLayerRef = useRef<import("leaflet").Layer | null>(null);
   const markerRef = useRef<import("leaflet").Marker | null>(null);
   const trailLineRef = useRef<import("leaflet").Polyline | null>(null);
   const trailPointsRef = useRef<[number, number][]>([]);
@@ -371,16 +371,37 @@ export function TrackerMap({
       });
 
       const style = MAP_STYLES[mapStyle];
-      tileLayerRef.current = leaflet
-        .tileLayer(style.url, {
-          attribution: style.attribution,
-          maxZoom: 19,
-          maxNativeZoom: style.maxNativeZoom,
-          keepBuffer: 4,
-          updateWhenIdle: false,
-          className: style.tileClass ?? "",
-        })
-        .addTo(map);
+      if (mapStyle === "clean" || mapStyle === "night") {
+        void Promise.all([
+          import("maplibre-gl"),
+          import("@maplibre/maplibre-gl-leaflet"),
+        ]).then(() => {
+          if (!mapRef.current) return;
+          const glStyle =
+            mapStyle === "night"
+              ? "https://tiles.openfreemap.org/styles/dark"
+              : cleanMapPreset === "positron"
+                ? "https://tiles.openfreemap.org/styles/positron"
+                : "https://tiles.openfreemap.org/styles/bright";
+          const glLayer = (leaflet as any).maplibreGL({
+            style: glStyle,
+            attribution: "© OpenFreeMap © OpenStreetMap contributors",
+          });
+          glLayer.addTo(map);
+          tileLayerRef.current = glLayer;
+        });
+      } else {
+        tileLayerRef.current = leaflet
+          .tileLayer(style.url, {
+            attribution: style.attribution,
+            maxZoom: 19,
+            maxNativeZoom: style.maxNativeZoom,
+            keepBuffer: 4,
+            updateWhenIdle: false,
+            className: style.tileClass ?? "",
+          })
+          .addTo(map);
+      }
 
       // Visual distinction: Teal BRTS median bays vs Amber interchanges vs Slate City stops
       if (showDefaultBrtsStops) {
@@ -685,41 +706,54 @@ export function TrackerMap({
     };
   }, [mapReady, effectiveUser?.lat, effectiveUser?.lng, location?.latitude, location?.longitude, shouldShowBusMarker]);
 
-  // Switch basemap tiles smoothly
+  // Switch basemap tiles smoothly (OpenFreeMap vector via MapLibre GL for Map/Night, raster for Satellite)
   useEffect(() => {
     if (!mapReady || !mapRef.current) return;
-    void import("leaflet").then(({ default: leaflet }) => {
+    void import("leaflet").then(async ({ default: leaflet }) => {
       const map = mapRef.current;
       if (!map) return;
       if (tileLayerRef.current) {
         map.removeLayer(tileLayerRef.current);
       }
-      const style = MAP_STYLES[mapStyle];
-      const usePositron = mapStyle === "clean";
-      const tileUrl = usePositron
-        ? CARTO_API_KEY
-          ? `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_API_KEY)}`
-          : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-        : style.url;
-      const tileAttr = usePositron
-        ? "© OpenStreetMap contributors, © CARTO"
-        : style.attribution;
 
+      if (mapStyle === "clean" || mapStyle === "night") {
+        await Promise.all([
+          import("maplibre-gl"),
+          import("@maplibre/maplibre-gl-leaflet"),
+        ]);
+        if (!mapRef.current) return;
+        const glStyle =
+          mapStyle === "night"
+            ? "https://tiles.openfreemap.org/styles/dark"
+            : cleanMapPreset === "positron"
+              ? "https://tiles.openfreemap.org/styles/positron"
+              : "https://tiles.openfreemap.org/styles/bright";
+        const glLayer = (leaflet as any)
+          .maplibreGL({
+            style: glStyle,
+            attribution: "© OpenFreeMap © OpenStreetMap contributors",
+          })
+          .addTo(map);
+        tileLayerRef.current = glLayer;
+        return;
+      }
+
+      const style = MAP_STYLES[mapStyle];
       const layer = leaflet
-        .tileLayer(tileUrl, {
-          attribution: tileAttr,
+        .tileLayer(style.url, {
+          attribution: style.attribution,
           maxZoom: 19,
-          maxNativeZoom: usePositron ? 19 : style.maxNativeZoom,
+          maxNativeZoom: style.maxNativeZoom,
           keepBuffer: 4,
           updateWhenIdle: false,
-          className: usePositron ? "" : (style.tileClass ?? ""),
+          className: style.tileClass ?? "",
         })
         .addTo(map);
       layer.on("tileerror", () => {
         console.warn("[TrackOurBus] Map tile failed to load for style:", mapStyle);
       });
       tileLayerRef.current = layer;
-      tileLayerRef.current.bringToBack();
+      layer.bringToBack();
     });
   }, [mapStyle, cleanMapPreset, mapReady]);
 
