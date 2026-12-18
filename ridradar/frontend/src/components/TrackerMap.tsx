@@ -371,37 +371,23 @@ export function TrackerMap({
       });
 
       const style = MAP_STYLES[mapStyle];
-      if (mapStyle === "clean" || mapStyle === "night") {
-        void Promise.all([
-          import("maplibre-gl"),
-          import("@maplibre/maplibre-gl-leaflet"),
-        ]).then(() => {
-          if (!mapRef.current) return;
-          const glStyle =
-            mapStyle === "night"
-              ? "https://tiles.openfreemap.org/styles/dark"
-              : cleanMapPreset === "positron"
-                ? "https://tiles.openfreemap.org/styles/positron"
-                : "https://tiles.openfreemap.org/styles/bright";
-          const glLayer = (leaflet as any).maplibreGL({
-            style: glStyle,
-            attribution: "© OpenFreeMap © OpenStreetMap contributors",
-          });
-          glLayer.addTo(map);
-          tileLayerRef.current = glLayer;
-        });
-      } else {
-        tileLayerRef.current = leaflet
-          .tileLayer(style.url, {
-            attribution: style.attribution,
-            maxZoom: 19,
-            maxNativeZoom: style.maxNativeZoom,
-            keepBuffer: 4,
-            updateWhenIdle: false,
-            className: style.tileClass ?? "",
-          })
-          .addTo(map);
-      }
+      const useOsm = mapStyle === "clean" || mapStyle === "night";
+      const tileUrl = useOsm
+        ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        : style.url;
+      const tileAttr = useOsm
+        ? "© OpenStreetMap contributors"
+        : style.attribution;
+      tileLayerRef.current = leaflet
+        .tileLayer(tileUrl, {
+          attribution: tileAttr,
+          maxZoom: 19,
+          maxNativeZoom: useOsm ? 19 : style.maxNativeZoom,
+          keepBuffer: 4,
+          updateWhenIdle: false,
+          className: mapStyle === "clean" ? "" : (style.tileClass ?? ""),
+        })
+        .addTo(map);
 
       // Visual distinction: Teal BRTS median bays vs Amber interchanges vs Slate City stops
       if (showDefaultBrtsStops) {
@@ -706,47 +692,33 @@ export function TrackerMap({
     };
   }, [mapReady, effectiveUser?.lat, effectiveUser?.lng, location?.latitude, location?.longitude, shouldShowBusMarker]);
 
-  // Switch basemap tiles smoothly (OpenFreeMap vector via MapLibre GL for Map/Night, raster for Satellite)
+  // Switch basemap tiles smoothly (OpenStreetMap raster for Map/Night, Esri for Satellite)
   useEffect(() => {
     if (!mapReady || !mapRef.current) return;
-    void import("leaflet").then(async ({ default: leaflet }) => {
+    void import("leaflet").then(({ default: leaflet }) => {
       const map = mapRef.current;
       if (!map) return;
       if (tileLayerRef.current) {
         map.removeLayer(tileLayerRef.current);
       }
 
-      if (mapStyle === "clean" || mapStyle === "night") {
-        await Promise.all([
-          import("maplibre-gl"),
-          import("@maplibre/maplibre-gl-leaflet"),
-        ]);
-        if (!mapRef.current) return;
-        const glStyle =
-          mapStyle === "night"
-            ? "https://tiles.openfreemap.org/styles/dark"
-            : cleanMapPreset === "positron"
-              ? "https://tiles.openfreemap.org/styles/positron"
-              : "https://tiles.openfreemap.org/styles/bright";
-        const glLayer = (leaflet as any)
-          .maplibreGL({
-            style: glStyle,
-            attribution: "© OpenFreeMap © OpenStreetMap contributors",
-          })
-          .addTo(map);
-        tileLayerRef.current = glLayer;
-        return;
-      }
-
       const style = MAP_STYLES[mapStyle];
+      const useOsm = mapStyle === "clean" || mapStyle === "night";
+      const tileUrl = useOsm
+        ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        : style.url;
+      const tileAttr = useOsm
+        ? "© OpenStreetMap contributors"
+        : style.attribution;
+
       const layer = leaflet
-        .tileLayer(style.url, {
-          attribution: style.attribution,
+        .tileLayer(tileUrl, {
+          attribution: tileAttr,
           maxZoom: 19,
-          maxNativeZoom: style.maxNativeZoom,
+          maxNativeZoom: useOsm ? 19 : style.maxNativeZoom,
           keepBuffer: 4,
           updateWhenIdle: false,
-          className: style.tileClass ?? "",
+          className: mapStyle === "clean" ? "" : (style.tileClass ?? ""),
         })
         .addTo(map);
       layer.on("tileerror", () => {
