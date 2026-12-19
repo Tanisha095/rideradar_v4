@@ -11,8 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as AlertsRouteImport } from './routes/alerts'
+import { Route as OperatorRouteImport } from './routes/operator'
 import { Route as RoutesRouteImport } from './routes/routes'
+import { Route as SchoolsRouteImport } from './routes/schools'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SvnitRouteImport } from './routes/svnit'
 import { Route as TrackingRouteImport } from './routes/tracking'
 import { Route as TransportRouteImport } from './routes/transport'
 
@@ -26,14 +30,34 @@ const AccountRoute = AccountRouteImport.update({
   path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AlertsRoute = AlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OperatorRoute = OperatorRouteImport.update({
+  id: '/operator',
+  path: '/operator',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RoutesRoute = RoutesRouteImport.update({
   id: '/routes',
   path: '/routes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SchoolsRoute = SchoolsRouteImport.update({
+  id: '/schools',
+  path: '/schools',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SvnitRoute = SvnitRouteImport.update({
+  id: '/svnit',
+  path: '/svnit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrackingRoute = TrackingRouteImport.update({
@@ -50,16 +74,24 @@ const TransportRoute = TransportRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/alerts': typeof AlertsRoute
+  '/operator': typeof OperatorRoute
   '/routes': typeof RoutesRoute
+  '/schools': typeof SchoolsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/svnit': typeof SvnitRoute
   '/tracking': typeof TrackingRoute
   '/transport': typeof TransportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/alerts': typeof AlertsRoute
+  '/operator': typeof OperatorRoute
   '/routes': typeof RoutesRoute
+  '/schools': typeof SchoolsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/svnit': typeof SvnitRoute
   '/tracking': typeof TrackingRoute
   '/transport': typeof TransportRoute
 }
@@ -67,23 +99,50 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/alerts': typeof AlertsRoute
+  '/operator': typeof OperatorRoute
   '/routes': typeof RoutesRoute
+  '/schools': typeof SchoolsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/svnit': typeof SvnitRoute
   '/tracking': typeof TrackingRoute
   '/transport': typeof TransportRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/account' | '/routes' | '/sitemap.xml' | '/tracking' | '/transport'
+    | '/'
+    | '/account'
+    | '/alerts'
+    | '/operator'
+    | '/routes'
+    | '/schools'
+    | '/sitemap.xml'
+    | '/svnit'
+    | '/tracking'
+    | '/transport'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/account' | '/routes' | '/sitemap.xml' | '/tracking' | '/transport'
+  to:
+    | '/'
+    | '/account'
+    | '/alerts'
+    | '/operator'
+    | '/routes'
+    | '/schools'
+    | '/sitemap.xml'
+    | '/svnit'
+    | '/tracking'
+    | '/transport'
   id:
     | '__root__'
     | '/'
     | '/account'
+    | '/alerts'
+    | '/operator'
     | '/routes'
+    | '/schools'
     | '/sitemap.xml'
+    | '/svnit'
     | '/tracking'
     | '/transport'
   fileRoutesById: FileRoutesById
@@ -91,8 +150,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AlertsRoute: typeof AlertsRoute
+  OperatorRoute: typeof OperatorRoute
   RoutesRoute: typeof RoutesRoute
+  SchoolsRoute: typeof SchoolsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SvnitRoute: typeof SvnitRoute
   TrackingRoute: typeof TrackingRoute
   TransportRoute: typeof TransportRoute
 }
@@ -113,6 +176,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/alerts': {
+      id: '/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof AlertsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/operator': {
+      id: '/operator'
+      path: '/operator'
+      fullPath: '/operator'
+      preLoaderRoute: typeof OperatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/routes': {
       id: '/routes'
       path: '/routes'
@@ -120,11 +197,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoutesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/schools': {
+      id: '/schools'
+      path: '/schools'
+      fullPath: '/schools'
+      preLoaderRoute: typeof SchoolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/svnit': {
+      id: '/svnit'
+      path: '/svnit'
+      fullPath: '/svnit'
+      preLoaderRoute: typeof SvnitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tracking': {
@@ -147,8 +238,12 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AlertsRoute: AlertsRoute,
+  OperatorRoute: OperatorRoute,
   RoutesRoute: RoutesRoute,
+  SchoolsRoute: SchoolsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SvnitRoute: SvnitRoute,
   TrackingRoute: TrackingRoute,
   TransportRoute: TransportRoute,
 }
