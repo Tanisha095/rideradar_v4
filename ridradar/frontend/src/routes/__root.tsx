@@ -6,10 +6,12 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import BusIntro from "../components/BusIntro";
 
 function NotFoundComponent() {
   return (
@@ -33,7 +35,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
 
@@ -68,8 +70,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   );
 }
 
-const TITLE = "Rideradar — Live Tracker";
-const DESCRIPTION = "Live GPS tracking for the Rideradar T-Beam device in Surat.";
+const TITLE = "mubility (μ) — Every Journey, Predictable | Surat Transit";
+const DESCRIPTION =
+  "One unified mobility platform for Surat BRTS & City Bus, SVNIT Campus Shuttles, and Verified School Transport. Plan routes, view live and scheduled arrivals, and compare fares.";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -78,17 +81,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: TITLE },
       { name: "description", content: DESCRIPTION },
-      { name: "author", content: "Rideradar" },
-      { name: "theme-color", content: "#f4f6f5" },
+      { name: "author", content: "mubility" },
+      { name: "theme-color", content: "#07182D" },
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "Rideradar" },
+      { property: "og:site_name", content: "mubility" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: TITLE },
       { name: "twitter:description", content: DESCRIPTION },
     ],
     links: [
+      { rel: "canonical", href: "https://www.trackourbus.com/" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@600;700;800&display=swap",
+      },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
@@ -113,12 +124,36 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  const [showBusIntro, setShowBusIntro] = useState(true);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      if (sessionStorage.getItem("ridradar-intro-completed") === "true") {
+        setShowBusIntro(false);
+      }
+    }
+
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // SW registration optional in unsupported browsers
+      });
+    }
+  }, []);
+
+  const handleIntroComplete = () => {
+    sessionStorage.setItem("ridradar-intro-completed", "true");
+    setShowBusIntro(false);
+  };
+
   return (
     <QueryClientProvider client={queryClient}>
+      {showBusIntro && <BusIntro onComplete={handleIntroComplete} />}
       <Outlet />
     </QueryClientProvider>
   );
 }
+

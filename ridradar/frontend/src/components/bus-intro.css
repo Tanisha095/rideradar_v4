@@ -1,0 +1,176 @@
+@keyframes bus-intro-brand-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes bus-intro-drive {
+  from {
+    transform: translateX(-150px);
+  }
+  to {
+    transform: translateX(calc(100vw + 150px));
+  }
+}
+
+@keyframes bus-intro-wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bus-intro-message-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes bus-intro-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.bus-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  color: #f7f4ec;
+  background: #0d1b2a;
+  animation: bus-intro-exit 0.5s ease 4s forwards;
+}
+
+.bus-intro__brand {
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  width: min(88vw, 640px);
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%);
+  animation: bus-intro-brand-in 0.5s ease-out forwards;
+}
+
+.bus-intro__wordmark {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: clamp(2.4rem, 7vw, 5.25rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+
+.bus-intro__tagline {
+  margin-top: 1rem;
+  color: #b8c5d1;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: clamp(0.78rem, 1.5vw, 1rem);
+  font-weight: 400;
+  letter-spacing: 0.16em;
+}
+
+.bus-intro__journey {
+  position: absolute;
+  top: 58%;
+  left: 0;
+  width: 100%;
+  height: 104px;
+  transform: translateY(-50%);
+}
+
+.bus-intro__road {
+  position: absolute;
+  top: 70px;
+  left: 0;
+  width: 100%;
+  height: 34px;
+  border-top: 1px solid #33475b;
+  border-bottom: 1px solid #33475b;
+  background: #09141f;
+}
+
+.bus-intro__road-line {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(
+    90deg,
+    #d7a84b 0,
+    #d7a84b 48px,
+    transparent 48px,
+    transparent 84px
+  );
+  opacity: 0.8;
+}
+
+.bus-intro__vehicle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 150px;
+  height: auto;
+  animation: bus-intro-drive 3s linear 0.5s both;
+}
+
+.bus-intro__bus {
+  display: block;
+  width: 150px;
+  height: auto;
+}
+
+.bus-intro__wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bus-intro-wheel-spin 0.42s linear 0.5s infinite;
+}
+
+.bus-intro__message {
+  position: absolute;
+  top: calc(58% + 96px);
+  left: 50%;
+  width: 90%;
+  margin: 0;
+  color: #d7a84b;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: clamp(0.85rem, 1.6vw, 1.05rem);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-align: center;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateX(-50%);
+  animation: bus-intro-message-in 0.5s ease-out 3.5s forwards;
+}
+
+@media (max-height: 560px) {
+  .bus-intro__brand {
+    top: 18%;
+  }
+
+  .bus-intro__journey {
+    top: 62%;
+  }
+
+  .bus-intro__message {
+    top: calc(62% + 86px);
+  }
+}
