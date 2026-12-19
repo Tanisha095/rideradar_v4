@@ -42,7 +42,12 @@ async function connect() {
       expireAfterSeconds: config.historyTtlDays * 24 * 60 * 60,
     });
     console.log(`[history] created time-series collection "${COLLECTION}"`);
+  } else {
+    // Collection already exists: make its auto-delete time match HISTORY_TTL_DAYS in .env,
+    // so changing .env and restarting is enough.
+    await db.command({ collMod: COLLECTION, expireAfterSeconds: config.historyTtlDays * 24 * 60 * 60 });
   }
+  console.log(`[history] old points auto-delete after ${config.historyTtlDays} days`);
   collection = db.collection(COLLECTION);
 
   // Index so "history of bus X between time A and B" is fast.
